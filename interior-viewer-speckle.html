@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interior Viewer — GGE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --surface-muted: #f0f3f1;
+  --border: rgba(15, 32, 45, 0.08);
+  --border-strong: rgba(15, 32, 45, 0.14);
+  --mint: #52d4a3;
+  --mint-dark: #3eb98a;
+  --mint-soft: #d7f3e5;
+  --mint-ghost: #eaf8f1;
+  --ink: #1a2130;
+  --ink-soft: #3c4656;
+  --muted: #8a94a4;
+  --muted-soft: #b5bcc8;
+  --shadow-sm: 0 2px 8px rgba(13, 26, 38, 0.04);
+  --shadow: 0 4px 20px rgba(13, 26, 38, 0.06);
+  --shadow-lg: 0 16px 48px rgba(13, 26, 38, 0.12);
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button { font-family: inherit; }
+input, textarea { font-family: inherit; font-size: 16px; }
+
+/* ─── LOADER ─── */
+#loader {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px;
+  transition: opacity 0.6s var(--ease), visibility 0.6s;
+}
+#loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
+.loader-logo {
+  font-size: 22px; font-weight: 700;
+  color: var(--ink); letter-spacing: -0.02em;
+}
+.loader-logo em {
+  font-style: normal;
+  color: var(--mint);
+}
+.loader-sub {
+  font-size: 12px; color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.loader-bar-wrap {
+  width: 160px; height: 3px;
+  background: var(--surface-muted);
+  border-radius: 3px; overflow: hidden;
+}
+.loader-bar {
+  position: relative; top: 0; left: -100%; height: 100%;
+  width: 100%; background: var(--mint);
+  border-radius: 3px;
+  animation: loadslide 1.8s var(--ease) forwards;
+}
+@keyframes loadslide {
+  0% { left: -100%; }
+  100% { left: 0%; }
+}
+
+/* ─── LAYOUT ─── */
+#app {
+  width: 100vw; height: 100vh;
+  display: grid;
+  grid-template-rows: 64px 1fr;
+  grid-template-columns: 1fr 320px;
+  grid-template-areas:
+    "topbar topbar"
+    "viewer sidebar";
+  gap: 16px;
+  padding: 16px;
+  background: var(--bg);
+}
+
+/* ─── TOPBAR ─── */
+#topbar {
+  grid-area: topbar;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  display: flex; align-items: center; gap: 16px;
+  padding: 0 20px;
+  position: relative; z-index: 50;
+}
+.logo-mark {
+  font-size: 20px; font-weight: 700;
+  color: var(--ink); letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.divider-v {
+  width: 1px; height: 22px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+#prop-title {
+  font-size: 14px; font-weight: 500;
+  color: var(--ink); flex: 1;
+  white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.view-mode-tabs {
+  display: flex; gap: 4px;
+  background: var(--surface-muted);
+  border-radius: 100px;
+  padding: 4px;
+}
+.view-tab {
+  padding: 7px 16px;
+  font-size: 13px; font-weight: 500;
+  color: var(--muted);
+  border-radius: 100px;
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+  border: none; background: transparent;
+  min-width: 44px;
+}
+.view-tab:hover { color: var(--ink); }
+.view-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.view-tab.active.primary {
+  background: var(--mint);
+  color: var(--surface);
+}
+
+.topbar-actions {
+  display: flex; gap: 8px; align-items: center;
+}
+.icon-btn {
+  width: 40px; height: 40px;
+  border-radius: 100px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all 0.2s var(--ease);
+  color: var(--ink-soft);
+}
+.icon-btn:hover {
+  border-color: var(--mint);
+  color: var(--mint);
+  transform: translateY(-1px);
+}
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* ─── VIEWER ─── */
+#viewer {
+  grid-area: viewer;
+  position: relative;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* Sketchfab iframe */
+#sketchfab-frame {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  border: none;
+  display: block;
+  transition: opacity 0.5s;
+}
+#sketchfab-frame.loading { opacity: 0; pointer-events: none; }
+
+/* ─── WALK MODE VIEWER ─── */
+#walk-viewer {
+  position: absolute; inset: 0;
+  display: none;
+  background: var(--surface-muted);
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+#walk-viewer.active { display: block; }
+#walk-canvas-host {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+}
+#walk-canvas-host canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  outline: none;
+  cursor: grab;
+}
+#walk-canvas-host.locked canvas { cursor: none; }
+#walk-crosshair {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 18px; height: 18px;
+  margin-left: -9px; margin-top: -9px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#walk-crosshair::before,
+#walk-crosshair::after {
+  content: '';
+  position: absolute;
+  background: var(--mint);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.9);
+}
+#walk-crosshair::before {
+  left: 50%; top: 0; bottom: 0;
+  width: 2px; margin-left: -1px;
+}
+#walk-crosshair::after {
+  top: 50%; left: 0; right: 0;
+  height: 2px; margin-top: -1px;
+}
+#walk-viewer.locked #walk-crosshair { opacity: 1; }
+#walk-status {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 14px; font-weight: 500;
+  color: var(--ink-soft);
+  pointer-events: none;
+  text-align: center;
+  background: var(--surface);
+  padding: 10px 20px;
+  border-radius: 100px;
+  box-shadow: var(--shadow);
+}
+#walk-status.hidden { display: none; }
+#walk-hint-overlay {
+  position: absolute;
+  left: 20px; bottom: 20px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--ink);
+  display: none;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  pointer-events: none; /* clicks pass through to canvas */
+  max-width: 240px;
+}
+#walk-hint-overlay.visible { display: block; }
+.walk-hint-title {
+  font-size: 12px; font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.walk-hint-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.walk-hint-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+.walk-hint-keys .key {
+  display: inline-block;
+  min-width: 16px;
+  padding: 2px 5px;
+  margin: 0 1px;
+  background: var(--mint-ghost);
+  border: 1px solid var(--mint-soft);
+  border-radius: 4px;
+  font-size: 9px; font-weight: 600;
+  color: var(--mint-dark);
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* Placeholder when no model loaded */
+#viewer-placeholder {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px;
+  background: var(--surface);
+  padding: 24px;
+}
+#viewer-placeholder.hidden { display: none; }
+.placeholder-icon {
+  width: 64px; height: 64px;
+  border-radius: 100px;
+  background: var(--mint-ghost);
+  display: flex; align-items: center; justify-content: center;
+}
+.placeholder-icon svg { width: 28px; height: 28px; color: var(--mint); }
+.placeholder-title {
+  font-size: 18px; font-weight: 600;
+  color: var(--ink); letter-spacing: -0.01em;
+}
+.placeholder-sub {
+  font-size: 13px; color: var(--muted);
+  text-align: center;
+  max-width: 300px; line-height: 1.6;
+}
+
+/* Input embed URL */
+.embed-input-wrap {
+  display: flex; gap: 6px; align-items: center;
+  background: var(--surface-muted);
+  border-radius: 100px;
+  padding: 4px 4px 4px 18px;
+  width: 380px; max-width: 90vw;
+}
+.embed-input-wrap input {
+  flex: 1; background: transparent; border: none; outline: none;
+  font-size: 13px; color: var(--ink);
+}
+.embed-input-wrap input::placeholder { color: var(--muted); }
+.embed-btn {
+  padding: 9px 18px;
+  background: var(--mint); color: var(--surface);
+  border: none; border-radius: 100px;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s var(--ease);
+}
+.embed-btn:hover { background: var(--mint-dark); }
+
+/* Viewer overlay UI */
+#viewer-ui {
+  position: absolute; inset: 0;
+  pointer-events: none; z-index: 10;
+}
+.viewer-badge {
+  position: absolute; top: 20px; left: 20px;
+  display: flex; align-items: center; gap: 7px;
+  background: var(--surface);
+  border-radius: 100px;
+  padding: 6px 14px;
+  font-size: 11px; font-weight: 600;
+  color: var(--mint-dark);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+.viewer-badge::before {
+  content: '';
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--mint);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+.viewer-controls-hint {
+  position: absolute; bottom: 20px; left: 50%;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface);
+  border-radius: 100px;
+  padding: 8px 16px;
+  font-size: 12px; color: var(--ink-soft);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.5s;
+}
+.viewer-controls-hint svg { width: 14px; height: 14px; color: var(--mint); }
+
+/* ─── SIDEBAR (card stack) ─── */
+#sidebar {
+  grid-area: sidebar;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.sidebar-scroll {
+  flex: 1; overflow-y: auto;
+  display: flex; flex-direction: column;
+  gap: 16px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.sidebar-scroll::-webkit-scrollbar { width: 6px; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 18px;
+}
+.card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 14px;
+}
+.card-title {
+  font-size: 14px; font-weight: 600;
+  color: var(--ink); letter-spacing: -0.01em;
+}
+.card-action {
+  width: 24px; height: 24px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; border: none;
+  color: var(--ink-soft);
+  transition: all 0.2s var(--ease);
+}
+.card-action:hover { background: var(--mint-ghost); color: var(--mint-dark); }
+.card-action svg { width: 14px; height: 14px; }
+
+/* Property card */
+.prop-name-large {
+  font-size: 20px; font-weight: 600;
+  color: var(--ink); line-height: 1.3;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+.prop-meta {
+  font-size: 12px; color: var(--muted);
+  display: flex; gap: 14px; flex-wrap: wrap;
+  margin-top: 10px;
+}
+.prop-meta-item {
+  display: flex; align-items: center; gap: 5px;
+}
+.prop-meta-item svg { width: 12px; height: 12px; color: var(--mint); }
+
+.tag-row {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 14px;
+}
+.tag {
+  padding: 5px 11px;
+  font-size: 11px; font-weight: 500;
+  border-radius: 100px;
+  background: var(--mint-ghost);
+  color: var(--mint-dark);
+}
+
+/* Sidebar inputs */
+.sidebar-input-group {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.sidebar-input-label {
+  font-size: 12px; color: var(--muted);
+  font-weight: 500;
+}
+.sidebar-input {
+  background: var(--surface-muted);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  font-size: 13px;
+  color: var(--ink); width: 100%;
+  outline: none;
+  transition: all 0.2s var(--ease);
+}
+.sidebar-input:focus {
+  background: var(--surface);
+  border-color: var(--mint);
+}
+.sidebar-input::placeholder { color: var(--muted-soft); }
+
+.sidebar-btn {
+  width: 100%; padding: 11px;
+  background: var(--mint); color: var(--surface);
+  border: none; border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+}
+.sidebar-btn:hover { background: var(--mint-dark); }
+.sidebar-btn.secondary {
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+}
+.sidebar-btn.secondary:hover { background: var(--mint-ghost); color: var(--mint-dark); }
+
+.tip-box {
+  background: var(--mint-ghost);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-size: 12px; color: var(--ink-soft);
+  line-height: 1.7;
+  margin-top: 12px;
+}
+.tip-box strong {
+  color: var(--mint-dark);
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+/* Room list in sidebar card */
+.room-list { display: flex; flex-direction: column; gap: 6px; }
+.room-list-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+  border: 1px solid transparent;
+}
+.room-list-item:hover {
+  background: var(--mint-ghost);
+}
+.room-list-item.active {
+  background: var(--mint-ghost);
+  border-color: var(--mint-soft);
+}
+.room-list-icon {
+  width: 36px; height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.2s var(--ease);
+}
+.room-list-item.active .room-list-icon,
+.room-list-item:hover .room-list-icon {
+  background: var(--surface);
+}
+.room-list-icon svg {
+  width: 16px; height: 16px;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+.room-list-item.active .room-list-icon svg,
+.room-list-item:hover .room-list-icon svg { color: var(--mint-dark); }
+.room-list-label {
+  font-size: 13px; font-weight: 500;
+  color: var(--ink-soft); flex: 1;
+}
+.room-list-item.active .room-list-label { color: var(--ink); font-weight: 600; }
+
+/* ─── SHARE MODAL ─── */
+#share-modal {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(15, 32, 45, 0.4);
+  backdrop-filter: blur(6px);
+  display: none; align-items: center; justify-content: center;
+}
+#share-modal.open { display: flex; }
+.modal-box {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 28px;
+  width: 380px;
+  display: flex; flex-direction: column; gap: 16px;
+  box-shadow: var(--shadow-lg);
+}
+.modal-title {
+  font-size: 18px; font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.modal-url {
+  background: var(--surface-muted);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  word-break: break-all;
+  font-family: 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+.modal-actions { display: flex; gap: 8px; }
+.modal-btn {
+  flex: 1; padding: 11px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+  border: none;
+}
+.modal-btn.primary { background: var(--mint); color: var(--surface); }
+.modal-btn.primary:hover { background: var(--mint-dark); }
+.modal-btn.ghost {
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+}
+.modal-btn.ghost:hover { background: var(--border); }
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 900px) {
+  #app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 64px 1fr;
+    grid-template-areas:
+      "topbar"
+      "viewer";
+    padding: 12px;
+    gap: 12px;
+  }
+  #sidebar { display: none; }
+  .view-mode-tabs { gap: 2px; padding: 3px; }
+  .view-tab { padding: 6px 12px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-logo">Interior<em>View</em></div>
+  <div class="loader-sub">by GGE</div>
+  <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="logo-mark">GGE</div>
+    <div class="divider-v"></div>
+    <div id="prop-title">
+      <span id="prop-title-name">Untitled Property</span>
+    </div>
+
+    <div class="view-mode-tabs">
+      <button class="view-tab active" onclick="setView('3d')" id="tab-3d">3D</button>
+      <button class="view-tab" onclick="setView('walk')" id="tab-walk">Walk</button>
+      <button class="view-tab" onclick="setView('360')" id="tab-360">360°</button>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="icon-btn" title="Share" onclick="toggleShare()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+        </svg>
+      </div>
+      <div class="icon-btn" title="Fullscreen" onclick="toggleFullscreen()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEWER -->
+  <div id="viewer">
+
+    <!-- Placeholder state -->
+    <div id="viewer-placeholder">
+      <div class="placeholder-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+      </div>
+      <div class="placeholder-title">No model yet</div>
+      <div class="placeholder-sub">Paste a Speckle project URL to get started.</div>
+      <div class="embed-input-wrap">
+        <input type="text" id="quick-url" placeholder="https://app.speckle.systems/projects/..." />
+        <button class="embed-btn" onclick="loadFromQuickInput()">Load</button>
+      </div>
+    </div>
+
+    <!-- Sketchfab iframe (hidden until loaded) -->
+    <iframe id="sketchfab-frame" class="loading"
+      allow="autoplay; fullscreen; xr-spatial-tracking"
+      allowfullscreen
+      src="about:blank">
+    </iframe>
+
+    <!-- Walk-mode viewer (Speckle SDK canvas + FPS controls) -->
+    <div id="walk-viewer">
+      <div id="walk-canvas-host"></div>
+      <div id="walk-crosshair"></div>
+      <div id="walk-status">Loading 3D scene…</div>
+      <div id="walk-hint-overlay">
+        <div class="walk-hint-title">Walk mode</div>
+        <div class="walk-hint-sub">Click to start</div>
+        <div class="walk-hint-keys">
+          <div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> move</div>
+          <div><span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span> look around</div>
+          <div><span class="key">Shift</span> run · <span class="key">Space</span> up · <span class="key">Esc</span> exit</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay UI -->
+    <div id="viewer-ui">
+      <div class="viewer-badge" id="live-badge" style="display:none">3D Live</div>
+      <div class="viewer-controls-hint" id="controls-hint" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+        Drag to rotate · Scroll to zoom · Right-click to pan
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SIDEBAR (card stack) -->
+  <div id="sidebar">
+    <div class="sidebar-scroll">
+
+      <!-- Property Info -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Property</div>
+        </div>
+        <div class="prop-name-large" id="sb-prop-name">Untitled</div>
+        <div class="prop-meta">
+          <div class="prop-meta-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+            <span id="sb-rooms">— rooms</span>
+          </div>
+          <div class="prop-meta-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+            <span id="sb-sqft">— sq ft</span>
+          </div>
+        </div>
+        <div class="tag-row" id="sb-tags"></div>
+      </div>
+
+      <!-- Rooms -->
+      <div class="card" id="sb-rooms-section" style="display:none">
+        <div class="card-header">
+          <div class="card-title">Rooms</div>
+          <button class="card-action" title="Add room">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+        <div class="room-list" id="sb-room-list"></div>
+      </div>
+
+      <!-- Load Model -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Load 3D model</div>
+        </div>
+        <div class="sidebar-input-group">
+          <div class="sidebar-input-label">Speckle project or model URL</div>
+          <input type="text" class="sidebar-input" id="sb-model-url"
+            placeholder="https://app.speckle.systems/projects/..." />
+          <button class="sidebar-btn" onclick="loadModel()">Load model</button>
+        </div>
+        <div class="tip-box">
+          <strong>How to get your Speckle URL</strong>
+          1. Upload your SKP/RVT/IFC via Speckle connector<br>
+          2. Open your project on app.speckle.systems<br>
+          3. Copy the URL from the browser<br>
+          4. Paste here and click Load
+        </div>
+      </div>
+
+      <!-- Property Details -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Property details</div>
+        </div>
+        <div class="sidebar-input-group">
+          <div class="sidebar-input-label">Property name</div>
+          <input type="text" class="sidebar-input" id="edit-name" placeholder="e.g. Alora Penthouse KL" />
+          <div class="sidebar-input-label" style="margin-top:4px">Type / style</div>
+          <input type="text" class="sidebar-input" id="edit-style" placeholder="e.g. Modern Minimalist" />
+          <div class="sidebar-input-label" style="margin-top:4px">Size (sq ft)</div>
+          <input type="text" class="sidebar-input" id="edit-sqft" placeholder="e.g. 1,450" />
+          <button class="sidebar-btn secondary" style="margin-top:8px" onclick="applyDetails()">Apply</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- SHARE MODAL -->
+<div id="share-modal">
+  <div class="modal-box">
+    <div class="modal-title">Share this tour</div>
+    <div class="modal-url" id="share-url-text">https://viewer.gge.co/tour/untitled</div>
+    <div class="modal-actions">
+      <button class="modal-btn primary" onclick="copyShareLink()">Copy link</button>
+      <button class="modal-btn ghost" onclick="toggleShare()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────
+const ROOM_ICONS = {
+  living: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9V7a2 2 0 00-2-2H6a2 2 0 00-2 2v2"/><path d="M2 11v5a2 2 0 002 2h16a2 2 0 002-2v-5a1 1 0 00-1-1H3a1 1 0 00-1 1z"/><path d="M6 19v2M18 19v2"/></svg>`,
+  kitchen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16v4H4z"/><path d="M4 7v14"/><path d="M20 7v14"/><path d="M9 3v4"/><path d="M15 11h.01"/><path d="M11 14a2 2 0 104 0 2 2 0 00-4 0"/></svg>`,
+  bedroom: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 012 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>`,
+  bathroom: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l2 2-2 2"/><path d="M3 11h18"/><path d="M5 11v9a1 1 0 001 1h12a1 1 0 001-1v-9"/><path d="M8 21v-4a2 2 0 012-2h4a2 2 0 012 2v4"/><circle cx="7" cy="5" r="2"/></svg>`,
+  dining: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>`,
+  study: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>`,
+};
+
+const state = {
+  modelLoaded: false,
+  modelUrl: null,
+  currentView: '3d',
+  currentRoom: 0,
+  propName: null,
+  walk: {
+    initialized: false,
+    loading: false,
+    viewer: null,
+    speckleRenderer: null,
+    startPos: null,
+    startTgt: null,
+    sizeHint: 1,
+    modelLoadedForUrl: null,
+  },
+  rooms: [
+    { label: 'Living Room', icon: ROOM_ICONS.living },
+    { label: 'Kitchen',     icon: ROOM_ICONS.kitchen },
+    { label: 'Master Bed',  icon: ROOM_ICONS.bedroom },
+    { label: 'Bathroom',    icon: ROOM_ICONS.bathroom },
+    { label: 'Dining',      icon: ROOM_ICONS.dining },
+    { label: 'Study',       icon: ROOM_ICONS.study },
+  ]
+};
+
+// ─────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    document.getElementById('loader').classList.add('done');
+    renderRoomList();
+  }, 1600);
+});
+
+// ─────────────────────────────────────────
+// ROOMS
+// ─────────────────────────────────────────
+function renderRoomList() {
+  const sbList = document.getElementById('sb-room-list');
+  sbList.innerHTML = '';
+  state.rooms.forEach((room, i) => {
+    const el = document.createElement('div');
+    el.className = `room-list-item ${i === state.currentRoom ? 'active' : ''}`;
+    el.innerHTML = `
+      <div class="room-list-icon">${room.icon}</div>
+      <div class="room-list-label">${room.label}</div>
+    `;
+    el.onclick = () => selectRoom(i);
+    sbList.appendChild(el);
+  });
+
+  document.getElementById('sb-rooms-section').style.display = 'block';
+  document.getElementById('sb-rooms').textContent = `${state.rooms.length} rooms`;
+}
+
+function selectRoom(i) {
+  state.currentRoom = i;
+  document.querySelectorAll('.room-list-item').forEach((el, idx) => {
+    el.classList.toggle('active', idx === i);
+  });
+}
+
+// ─────────────────────────────────────────
+// LOAD MODEL
+// ─────────────────────────────────────────
+function extractSpeckleEmbedUrl(input) {
+  input = input.trim();
+
+  if (input.includes('#embed=')) return input;
+
+  const match = input.match(/(https?:\/\/[^/]*speckle[^/]*)\/projects\/([^/?#]+)(?:\/models\/([^/?#\s]+))?/i);
+  if (match) {
+    const base = match[1];
+    const projectId = match[2];
+    const modelId = match[3] || 'all';
+    const embedParams = encodeURIComponent(JSON.stringify({ isEnabled: true, isTransparent: true, hideControls: false }));
+    return `${base}/projects/${projectId}/models/${modelId}#embed=${embedParams}`;
+  }
+
+  const hostedMatch = input.match(/(https?:\/\/[^/]+)\/streams\/([^/?#\s]+)/i);
+  if (hostedMatch) {
+    return `${hostedMatch[1]}/streams/${hostedMatch[2]}/embed?transparent=true`;
+  }
+
+  return null;
+}
+
+function loadModel() {
+  const input = document.getElementById('sb-model-url').value.trim();
+  if (!input) return alert('Please paste a Speckle project or model URL.');
+  const url = extractSpeckleEmbedUrl(input);
+  if (!url) return alert('Could not parse a Speckle URL.\n\nExpected format:\nhttps://app.speckle.systems/projects/abc.../models/xyz...');
+  embedModel(url);
+}
+
+function loadFromQuickInput() {
+  const input = document.getElementById('quick-url').value.trim();
+  if (!input) return;
+  const url = extractSpeckleEmbedUrl(input);
+  if (!url) return alert('Could not parse a Speckle URL.');
+  document.getElementById('sb-model-url').value = input;
+  embedModel(url);
+}
+
+function embedModel(embedUrl) {
+  const frame = document.getElementById('sketchfab-frame');
+  const placeholder = document.getElementById('viewer-placeholder');
+  const badge = document.getElementById('live-badge');
+  const hint = document.getElementById('controls-hint');
+
+  frame.classList.add('loading');
+  frame.src = embedUrl;
+  placeholder.classList.add('hidden');
+  state.modelUrl = document.getElementById('sb-model-url').value.trim() || embedUrl;
+
+  frame.onload = () => {
+    frame.classList.remove('loading');
+    badge.style.display = 'flex';
+    hint.style.display = 'flex';
+    state.modelLoaded = true;
+
+    setTimeout(() => { hint.style.opacity = '0'; }, 5000);
+    setTimeout(() => { hint.style.display = 'none'; }, 5500);
+  };
+
+  if (state.walk.modelLoadedForUrl && state.walk.modelLoadedForUrl !== state.modelUrl) {
+    state.walk.modelLoadedForUrl = null;
+    state.walk.initialized = false;
+  }
+
+  document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-3d').classList.add('active');
+  state.currentView = '3d';
+}
+
+// ─────────────────────────────────────────
+// VIEW TABS
+// ─────────────────────────────────────────
+function setView(mode) {
+  state.currentView = mode;
+  document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(`tab-${mode}`).classList.add('active');
+
+  const iframe = document.getElementById('sketchfab-frame');
+  const walkViewer = document.getElementById('walk-viewer');
+  const placeholder = document.getElementById('viewer-placeholder');
+
+  // Hide 3D overlay UI in walk mode
+  const badge = document.getElementById('live-badge');
+  const ctrlHint = document.getElementById('controls-hint');
+  if (mode === 'walk') {
+    iframe.style.display = 'none';
+    walkViewer.classList.add('active');
+    placeholder.classList.add('hidden');
+    badge.style.display = 'none';
+    ctrlHint.style.display = 'none';
+    initWalkMode();
+  } else {
+    iframe.style.display = '';
+    walkViewer.classList.remove('active');
+    if (state.modelLoaded) badge.style.display = 'flex';
+    stopWalkLoop();
+  }
+}
+
+// ─────────────────────────────────────────
+// WALK MODE — First-person viewer (Speckle fly controls)
+// ─────────────────────────────────────────
+async function initWalkMode() {
+  const w = state.walk;
+  const status = document.getElementById('walk-status');
+  const hintOverlay = document.getElementById('walk-hint-overlay');
+
+  if (!state.modelUrl) {
+    status.textContent = 'Load a model first.';
+    status.classList.remove('hidden');
+    return;
+  }
+
+  if (w.initialized && w.modelLoadedForUrl === state.modelUrl) {
+    enterFlyMode();
+    status.classList.add('hidden');
+    hintOverlay.classList.add('visible');
+    return;
+  }
+
+  if (w.loading) return;
+  w.loading = true;
+  status.textContent = 'Loading viewer…';
+  status.classList.remove('hidden');
+  hintOverlay.classList.remove('visible');
+
+  try {
+    const ViewerModule = await import('https://esm.sh/@speckle/viewer@2.28.0');
+    const { Viewer, DefaultViewerParams, SpeckleLoader, UrlHelper, CameraController } = ViewerModule;
+
+    const host = document.getElementById('walk-canvas-host');
+    host.innerHTML = '';
+
+    status.textContent = 'Initializing…';
+    const params = { ...DefaultViewerParams };
+    params.showStats = false;
+    params.verbose = false;
+    const viewer = new Viewer(host, params);
+    await viewer.init();
+    viewer.createExtension(CameraController);
+
+    w.viewer = viewer;
+    w.speckleRenderer = viewer.getRenderer();
+
+    status.textContent = 'Loading model…';
+    const urls = await UrlHelper.getResourceUrls(state.modelUrl);
+    for (const url of urls) {
+      const loader = new SpeckleLoader(viewer.getWorldTree(), url, '');
+      await viewer.loadObject(loader, true);
+    }
+
+    // Place camera outside the scene looking in (walk inside with W)
+    const sb = w.speckleRenderer.sceneBox;
+    const sizeX = sb.max.x - sb.min.x;
+    const sizeY = sb.max.y - sb.min.y;
+    const sizeZ = sb.max.z - sb.min.z;
+    const cx = (sb.min.x + sb.max.x) / 2;
+    const cy = (sb.min.y + sb.max.y) / 2;
+    const eyeHeight = Math.min(1.6, sizeZ * 0.55);
+    const eyeZ = sb.min.z + eyeHeight;
+    const diag = Math.max(sizeX, sizeY);
+    const startPos = {
+      x: sb.min.x - diag * 0.25,
+      y: sb.min.y - diag * 0.25,
+      z: eyeZ + Math.max(0.5, sizeZ * 0.2)
+    };
+    const startTgt = { x: cx, y: cy, z: eyeZ };
+
+    w.startPos = startPos;
+    w.startTgt = startTgt;
+    w.sizeHint = Math.max(sizeX, sizeY, sizeZ);
+    w.floorZ = sb.min.z;     // absolute floor
+    w.minZ = eyeZ;            // minimum allowed camera Z (floor + eye height)
+
+    setupWalkInput();
+    enterFlyMode();
+
+    w.initialized = true;
+    w.modelLoadedForUrl = state.modelUrl;
+    w.loading = false;
+    status.classList.add('hidden');
+    hintOverlay.classList.add('visible');
+  } catch (err) {
+    console.error('Walk mode init failed', err);
+    w.loading = false;
+    status.textContent = 'Couldn\'t load walk mode: ' + (err?.message || err);
+    status.classList.remove('hidden');
+  }
+}
+
+function enterFlyMode() {
+  const w = state.walk;
+  const sc = w.speckleRenderer._speckleCamera;
+  sc.setCameraView({ position: w.startPos, target: w.startTgt }, false);
+  if (sc._activeControls !== sc._flyControls) {
+    sc.toggleControls();
+  }
+  sc._flyControls.enabled = true;
+  // 2x default walking speed
+  sc._flyControls.options.moveSpeed = 2;
+  w.viewer.update(0.016);
+  w.viewer.render();
+  startFloorClampLoop();
+}
+
+function startFloorClampLoop() {
+  const w = state.walk;
+  if (w._clampLoopId) return;
+  const fly = w.speckleRenderer?._speckleCamera?._flyControls;
+  if (!fly) return;
+
+  const tick = () => {
+    if (state.currentView !== 'walk' || !w.initialized) {
+      w._clampLoopId = null;
+      return;
+    }
+    const minZ = w.minZ;
+    // Clamp goal (what damper is pulling toward)
+    if (fly.goalPosition && fly.goalPosition.z < minZ) fly.goalPosition.z = minZ;
+    // Clamp current internal position
+    if (fly.position && fly.position.z < minZ) fly.position.z = minZ;
+    // Safety net on the rendered camera
+    const cam = w.speckleRenderer?.renderingCamera;
+    if (cam && cam.position.z < minZ) cam.position.z = minZ;
+    w._clampLoopId = requestAnimationFrame(tick);
+  };
+  w._clampLoopId = requestAnimationFrame(tick);
+}
+
+function exitFlyMode() {
+  const w = state.walk;
+  if (!w.speckleRenderer) return;
+  const sc = w.speckleRenderer._speckleCamera;
+  if (sc._flyControls?.keyMap) {
+    Object.keys(sc._flyControls.keyMap).forEach(k => sc._flyControls.keyMap[k] = false);
+  }
+  if (w._clampLoopId) { cancelAnimationFrame(w._clampLoopId); w._clampLoopId = null; }
+  if (document.pointerLockElement) document.exitPointerLock?.();
+}
+
+function setupWalkInput() {
+  const w = state.walk;
+  const host = document.getElementById('walk-canvas-host');
+  const walkViewer = document.getElementById('walk-viewer');
+  const hintOverlay = document.getElementById('walk-hint-overlay');
+  const sc = w.speckleRenderer._speckleCamera;
+  const fly = sc._flyControls;
+
+  host.addEventListener('click', () => {
+    if (state.currentView !== 'walk') return;
+    host.requestPointerLock?.();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === host;
+    walkViewer.classList.toggle('locked', locked);
+    host.classList.toggle('locked', locked);
+    if (locked) {
+      hintOverlay.classList.remove('visible');
+    } else if (state.currentView === 'walk') {
+      hintOverlay.classList.add('visible');
+      if (fly?.keyMap) Object.keys(fly.keyMap).forEach(k => fly.keyMap[k] = false);
+    }
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement !== host) return;
+    if (state.currentView !== 'walk') return;
+    const sens = 0.003;
+    try {
+      fly.rotateBy({ x: -e.movementY * sens, y: -e.movementX * sens });
+    } catch (_) {}
+  });
+
+  const keyToFly = {
+    KeyW: 'forward',
+    KeyS: 'back',
+    KeyA: 'left',
+    KeyD: 'right',
+    Space: 'up',
+    ControlLeft: 'down', ControlRight: 'down',
+  };
+  const arrowKeys = { ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false };
+  w._arrowKeys = arrowKeys;
+
+  document.addEventListener('keydown', (e) => {
+    if (state.currentView !== 'walk') return;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      fly.options.moveSpeed = 5;
+      return;
+    }
+    if (e.code in arrowKeys) {
+      arrowKeys[e.code] = true;
+      startArrowLookLoop();
+      e.preventDefault();
+      return;
+    }
+    const k = keyToFly[e.code];
+    if (k) { fly.keyMap[k] = true; e.preventDefault(); }
+  });
+  document.addEventListener('keyup', (e) => {
+    if (state.currentView !== 'walk') return;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      fly.options.moveSpeed = 2;
+      return;
+    }
+    if (e.code in arrowKeys) {
+      arrowKeys[e.code] = false;
+      return;
+    }
+    const k = keyToFly[e.code];
+    if (k) { fly.keyMap[k] = false; }
+  });
+
+  const resize = () => {
+    if (!w.viewer) return;
+    try { w.viewer.resize(); } catch (_) {}
+  };
+  window.addEventListener('resize', resize);
+  setTimeout(resize, 100);
+  setTimeout(resize, 400);
+}
+
+function startArrowLookLoop() {
+  const w = state.walk;
+  if (w._arrowLoopId) return;
+  const fly = w.speckleRenderer?._speckleCamera?._flyControls;
+  if (!fly) return;
+
+  let last = performance.now();
+  const tick = (now) => {
+    const keys = w._arrowKeys;
+    if (!keys || state.currentView !== 'walk' ||
+        !(keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)) {
+      w._arrowLoopId = null;
+      return;
+    }
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    const speed = 1.4; // rad/sec
+    let yaw = 0, pitch = 0;
+    if (keys.ArrowLeft)  yaw   -= speed * dt;
+    if (keys.ArrowRight) yaw   += speed * dt;
+    if (keys.ArrowUp)    pitch -= speed * dt;
+    if (keys.ArrowDown)  pitch += speed * dt;
+    // Speckle fly.rotateBy takes an object {x: pitch, y: yaw}
+    try { fly.rotateBy({ x: pitch, y: yaw }); } catch (_) {}
+    w._arrowLoopId = requestAnimationFrame(tick);
+  };
+  w._arrowLoopId = requestAnimationFrame(tick);
+}
+
+function stopWalkLoop() {
+  exitFlyMode();
+  const w = state.walk;
+  if (w._arrowKeys) {
+    w._arrowKeys.ArrowUp = w._arrowKeys.ArrowDown = w._arrowKeys.ArrowLeft = w._arrowKeys.ArrowRight = false;
+  }
+  if (w._arrowLoopId) { cancelAnimationFrame(w._arrowLoopId); w._arrowLoopId = null; }
+}
+
+// ─────────────────────────────────────────
+// PROPERTY DETAILS
+// ─────────────────────────────────────────
+function applyDetails() {
+  const name = document.getElementById('edit-name').value.trim();
+  const style = document.getElementById('edit-style').value.trim();
+  const sqft = document.getElementById('edit-sqft').value.trim();
+
+  if (name) {
+    document.getElementById('prop-title-name').textContent = name;
+    document.getElementById('sb-prop-name').textContent = name;
+    state.propName = name;
+  }
+  if (sqft) {
+    document.getElementById('sb-sqft').textContent = `${sqft} sq ft`;
+  }
+
+  const tagRow = document.getElementById('sb-tags');
+  tagRow.innerHTML = '';
+  if (style) {
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.textContent = style;
+    tagRow.appendChild(tag);
+  }
+  const tagInteractive = document.createElement('div');
+  tagInteractive.className = 'tag';
+  tagInteractive.textContent = '3D Interactive';
+  tagRow.appendChild(tagInteractive);
+}
+
+// ─────────────────────────────────────────
+// SHARE
+// ─────────────────────────────────────────
+function toggleShare() {
+  document.getElementById('share-modal').classList.toggle('open');
+}
+function copyShareLink() {
+  const text = document.getElementById('share-url-text').textContent;
+  navigator.clipboard?.writeText(text);
+  const btn = event.target;
+  const original = btn.textContent;
+  btn.textContent = 'Copied';
+  setTimeout(() => btn.textContent = original, 2000);
+}
+
+// ─────────────────────────────────────────
+// FULLSCREEN
+// ─────────────────────────────────────────
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.();
+  } else {
+    document.exitFullscreen?.();
+  }
+}
+
+document.getElementById('share-modal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) toggleShare();
+});
+</script>
+</body>
+</html>
